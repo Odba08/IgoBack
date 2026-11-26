@@ -24,6 +24,12 @@ import { UpdateProductDto } from 'src/products/dto/update-product.dto';
 @Injectable()
 export class BussinessService {
   private readonly logger = new Logger('BussinessService');
+  private allBusinessCache: { data: Business[]; expiresAt: number } | null = null;
+  private readonly CACHE_TTL_MS = 30000;
+
+  private invalidateCache() {
+    this.allBusinessCache = null;
+  }
 
   constructor(
     @InjectRepository(Product)
@@ -60,6 +66,7 @@ export class BussinessService {
     });
 
     await this.businessRepository.save(business);
+    this.invalidateCache();
     
     // 3. Retornamos usando findBusinessById para asegurar que traiga la relación completa
     return this.findBusinessById(business.id);
@@ -67,11 +74,18 @@ export class BussinessService {
     
   async findAllBusiness(paginationDto?: PaginationDto) {
     const { limit, offset } = paginationDto || {};
-    return this.businessRepository.find({
+    if (!limit && !offset && this.allBusinessCache && Date.now() < this.allBusinessCache.expiresAt) {
+      return this.allBusinessCache.data;
+    }
+    const result = await this.businessRepository.find({
       ...(limit ? { take: limit } : {}),
       ...(offset ? { skip: offset } : {}),
       relations: { images: true },
     });
+    if (!limit && !offset) {
+      this.allBusinessCache = { data: result, expiresAt: Date.now() + this.CACHE_TTL_MS };
+    }
+    return result;
   }
 
  async findBusinessById(id: string): Promise<Business> {
@@ -143,12 +157,24 @@ export class BussinessService {
         await this.businessRepository.save(business);
     }
 
+    this.invalidateCache();
     return this.findBusinessById(id);
   }
 
   async removeBusiness(id: string) {
     const business = await this.findBusinessById(id);
     await this.businessRepository.remove(business);
+    this.invalidateCache();
+  }
+
+  async setAllBusinessesOpenStatus(isOpen: boolean) {
+    await this.businessRepository
+      .createQueryBuilder()
+      .update(Business)
+      .set({ isOpen })
+      .execute();
+    this.invalidateCache();
+    return { ok: true, isOpen };
   }
 
   // ================== PRODUCTS dentro de BUSINESS ==================
