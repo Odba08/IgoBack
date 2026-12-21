@@ -38,6 +38,11 @@ export class BusinessController {
     return this.bussinessService.findBusinessByOwner(ownerId);
   }
 
+  @Patch('status/all')
+  setAllBusinessesOpenStatus(@Body('isOpen') isOpen: boolean) {
+    return this.bussinessService.setAllBusinessesOpenStatus(Boolean(isOpen));
+  }
+
   @Get(':id')
   findBusinessById(@Param('id', ParseUUIDPipe) id: string) {
     return this.bussinessService.findBusinessById(id);

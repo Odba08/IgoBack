@@ -146,6 +146,10 @@ export class Order {
     @Column({ type: 'jsonb', default: () => "'[]'" })
     chatMessages: any[];
 
+    // --- PARADAS INTERMEDIAS (WAYPOINTS PARA IGO MOTO / TAXI / FAVOR) ---
+    @Column({ type: 'jsonb', default: () => "'[]'" })
+    stops: Array<{ latitude: number; longitude: number; address: string }>;
+
     // --- TIMESTAMPS ---
     @CreateDateColumn()
     createdAt: Date;

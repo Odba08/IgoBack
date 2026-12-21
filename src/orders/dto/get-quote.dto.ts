@@ -1,4 +1,4 @@
-import { IsNumber, IsOptional, IsUUID, IsString, IsBoolean } from 'class-validator';
+import { IsNumber, IsOptional, IsUUID, IsString, IsBoolean, IsArray } from 'class-validator';
 
 export class GetQuoteDto {
   @IsUUID()
@@ -20,6 +20,10 @@ export class GetQuoteDto {
 
   @IsNumber()
   deliveryLong: number;
+
+  @IsArray()
+  @IsOptional()
+  stops?: Array<{ latitude: number; longitude: number; address?: string }>;
 
   @IsString()
   @IsOptional()

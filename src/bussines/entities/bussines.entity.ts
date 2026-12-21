@@ -70,6 +70,9 @@ export class Business {
     @Column('boolean', { default: true })
     isActive: boolean; // Estado activo / suspendido por deuda
 
+    @Column('boolean', { default: false })
+    isOpen: boolean; // Estado abierto / cerrado al público (por defecto cerrado hasta lanzamiento)
+
     @Column('float', { default: 5.0 })
     rating: number; // Calificación promedio (1.0 - 5.0)
 

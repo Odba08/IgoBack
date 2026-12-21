@@ -65,7 +65,25 @@ export class OrdersService {
       paymentCaptureUrl,
       paymentReference,
       paymentMethod,
+      stops,
     } = createOrderDto;
+
+    const validStops = Array.isArray(stops)
+      ? stops
+          .filter(
+            (s) =>
+              s &&
+              typeof Number(s.latitude) === 'number' &&
+              !isNaN(Number(s.latitude)) &&
+              typeof Number(s.longitude) === 'number' &&
+              !isNaN(Number(s.longitude)),
+          )
+          .map((s) => ({
+            latitude: Number(s.latitude),
+            longitude: Number(s.longitude),
+            address: s.address || 'Parada intermedia',
+          }))
+      : [];
 
     const isFavorOrTaxi = category === 'IgoFavor' || category === 'IgoTaxi' || !businessId || businessId === '00000000-0000-0000-0000-000000000000';
 
@@ -73,6 +91,9 @@ export class OrdersService {
     if (businessId && businessId !== '00000000-0000-0000-0000-000000000000') {
       business = await this.businessRepository.findOne({ where: { id: businessId } });
       if (!business && !isFavorOrTaxi) throw new NotFoundException(`Negocio ${businessId} no encontrado`);
+      if (business && !isFavorOrTaxi && business.isOpen === false) {
+        throw new BadRequestException(`La tienda "${business.name}" se encuentra cerrada en este momento.`);
+      }
     }
 
     // ⚡ 2. DETERMINACIÓN DEL PUNTO A: Priorizamos el mapa del usuario sobre la base de datos
@@ -83,10 +104,11 @@ export class OrdersService {
       throw new BadRequestException('Se requiere un punto de origen válido para calcular la ruta.');
     }
 
-    // 3. Calcular Ruta Real con las coordenadas definitivas
+    // 3. Calcular Ruta Real con las coordenadas definitivas (incluyendo paradas intermedias)
     const routeData = await this.calculateRouteData(
         startLat, startLng, 
-        deliveryLat, deliveryLong
+        deliveryLat, deliveryLong,
+        validStops
     );
 
     const deliveryFee = await this.calculateDeliveryFee(
@@ -95,7 +117,8 @@ export class OrdersService {
       category,
       packageValue,
       packageSize,
-      isInsured
+      isInsured,
+      validStops.length
     );
 
     // ⚡ BIFURCACIÓN: Si no hay items (Favor/Taxi/Moto), se guarda la orden de manera simplificada
@@ -111,6 +134,7 @@ export class OrdersService {
           deliveryAddress,
           deliveryLat,
           deliveryLong,
+          stops: validStops,
           userIdTemp,
           items: [],
           totalItems: 0,
@@ -217,6 +241,7 @@ export class OrdersService {
             deliveryAddress,
             deliveryLat,
             deliveryLong,
+            stops: validStops,
             userIdTemp,
             items: orderItems,
             totalItems: totalItemsPrice,
@@ -295,7 +320,24 @@ export class OrdersService {
   // Coloca esta función dentro de la clase OrdersService (por ejemplo, arriba del método create)
 
   async getRouteQuote(getQuoteDto: GetQuoteDto) {
-    const { businessId, pickupLat, pickupLong, deliveryLat, deliveryLong, shippingType, category, packageValue, packageSize, isInsured } = getQuoteDto;
+    const { businessId, pickupLat, pickupLong, deliveryLat, deliveryLong, shippingType, category, packageValue, packageSize, isInsured, stops } = getQuoteDto;
+
+    const validStops = Array.isArray(stops)
+      ? stops
+          .filter(
+            (s) =>
+              s &&
+              typeof Number(s.latitude) === 'number' &&
+              !isNaN(Number(s.latitude)) &&
+              typeof Number(s.longitude) === 'number' &&
+              !isNaN(Number(s.longitude)),
+          )
+          .map((s) => ({
+            latitude: Number(s.latitude),
+            longitude: Number(s.longitude),
+            address: s.address || 'Parada intermedia',
+          }))
+      : [];
 
     let startLat = pickupLat;
     let startLng = pickupLong;
@@ -316,10 +358,11 @@ export class OrdersService {
       throw new BadRequestException('Se requiere un punto de origen válido para calcular la ruta.');
     }
 
-    // 3. Consultar la geometría de calles a OSRM
+    // 3. Consultar la geometría de calles a OSRM (incluyendo paradas intermedias)
     const routeData = await this.calculateRouteData(
       startLat, startLng,
-      deliveryLat, deliveryLong
+      deliveryLat, deliveryLong,
+      validStops
     );
 
     // 4. Calcular tarifa vial aplicando reglas financieras
@@ -329,7 +372,8 @@ export class OrdersService {
       category,
       packageValue,
       packageSize,
-      isInsured
+      isInsured,
+      validStops.length
     );
 
     let isFreeDelivery = false;
@@ -343,6 +387,7 @@ export class OrdersService {
       status: 'QUOTE_GENERATED',
       distance: `${routeData.distance.toFixed(2)} km`,
       deliveryFee: deliveryFee,
+      stopsCount: validStops.length,
       isFreeDelivery,
       freeDeliveryAbove: business?.freeDeliveryAbove || 0,
       routePolyline: routeData.points, 
@@ -353,14 +398,26 @@ export class OrdersService {
     };
   }
 
-  // --- MOTOR DE RUTAS (OSRM con Geometría) ---
+  // --- MOTOR DE RUTAS (OSRM con Geometría y Múltiples Paradas) ---
 
-  private async calculateRouteData(lat1: number, lon1: number, lat2: number, lon2: number) {
+  private async calculateRouteData(
+    lat1: number,
+    lon1: number,
+    lat2: number,
+    lon2: number,
+    stops: Array<{ latitude: number; longitude: number }> = [],
+  ) {
+    const waypoints = [
+      { latitude: Number(lat1), longitude: Number(lon1) },
+      ...stops.map((s) => ({ latitude: Number(s.latitude), longitude: Number(s.longitude) })),
+      { latitude: Number(lat2), longitude: Number(lon2) },
+    ];
+
     try {
-      // Solicitamos geometries=geojson para obtener todos los puntos del camino
-      const url = `http://router.project-osrm.org/route/v1/driving/${lon1},${lat1};${lon2},${lat2}?overview=full&geometries=geojson`;
+      const coordsQuery = waypoints.map((p) => `${p.longitude},${p.latitude}`).join(';');
+      const url = `https://router.project-osrm.org/route/v1/driving/${coordsQuery}?overview=full&geometries=geojson`;
 
-      const { data } = await firstValueFrom(this.httpService.get(url));
+      const { data } = await firstValueFrom(this.httpService.get(url, { timeout: 5000 }));
 
       if (!data.routes || data.routes.length === 0) {
         throw new Error('Ruta no encontrada');
@@ -380,16 +437,19 @@ export class OrdersService {
       };
 
     } catch (error) {
-
-     /*  console.warn('Fallo OSRM, usando respaldo lineal:', error.message); */
-      // Respaldo matemático si el servicio externo falla
-      const fallbackDist = this.calculateHaversine(lat1, lon1, lat2, lon2);
+      // Respaldo matemático sumando cada tramo (A -> Parada 1 -> Parada 2 -> B)
+      let totalFallbackDist = 0;
+      for (let i = 0; i < waypoints.length - 1; i++) {
+        totalFallbackDist += this.calculateHaversine(
+          waypoints[i].latitude,
+          waypoints[i].longitude,
+          waypoints[i + 1].latitude,
+          waypoints[i + 1].longitude,
+        );
+      }
       return {
-        distance: parseFloat((fallbackDist * 1.2).toFixed(2)), // +20% compensación
-        points: [
-          { latitude: lat1, longitude: lon1 },
-          { latitude: lat2, longitude: lon2 }
-        ]
+        distance: parseFloat((totalFallbackDist * 1.2).toFixed(2)), // +20% compensación
+        points: waypoints,
       };
     }
   }
@@ -411,7 +471,8 @@ export class OrdersService {
     category?: string,
     packageValue?: number,
     packageSize?: string,
-    isInsured: boolean = false
+    isInsured: boolean = false,
+    extraStopsCount: number = 0
   ): Promise<number> {
     const isFavor = category === 'IgoFavor';
     const isTaxi = category === 'IgoTaxi' || category === 'Taxi';
@@ -434,6 +495,11 @@ export class OrdersService {
     let fee = baseFee;
     if (distanceKm > freeKmLimit) {
       fee += (distanceKm - freeKmLimit) * pricePerKm;
+    }
+
+    if (extraStopsCount > 0) {
+      const stopFee = await this.settingsService.getNumericSetting('FEE_EXTRA_STOP', 1.00);
+      fee += extraStopsCount * stopFee;
     }
 
     // Recargo nocturno configurable

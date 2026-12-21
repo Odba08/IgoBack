@@ -92,4 +92,8 @@ export class CreateOrderDto {
     @IsString()
     @IsOptional()
     paymentMethod?: string;
+
+    @IsArray()
+    @IsOptional()
+    stops?: Array<{ latitude: number; longitude: number; address?: string }>;
 }

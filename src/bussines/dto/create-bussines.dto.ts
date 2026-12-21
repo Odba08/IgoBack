@@ -61,6 +61,9 @@ export class CreateBusinessDto {
     @IsOptional()
     isActive?: boolean;
 
+    @IsOptional()
+    isOpen?: boolean;
+
     @IsString()
     @IsUUID()
     @IsOptional()
