@@ -415,9 +415,9 @@ export class OrdersService {
 
     try {
       const coordsQuery = waypoints.map((p) => `${p.longitude},${p.latitude}`).join(';');
-      const url = `http://router.project-osrm.org/route/v1/driving/${coordsQuery}?overview=full&geometries=geojson`;
+      const url = `https://router.project-osrm.org/route/v1/driving/${coordsQuery}?overview=full&geometries=geojson`;
 
-      const { data } = await firstValueFrom(this.httpService.get(url));
+      const { data } = await firstValueFrom(this.httpService.get(url, { timeout: 5000 }));
 
       if (!data.routes || data.routes.length === 0) {
         throw new Error('Ruta no encontrada');
