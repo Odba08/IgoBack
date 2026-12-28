@@ -15,6 +15,7 @@ import { SettingsModule } from './settings/settings.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { WebSocketsModule } from './websockets/websockets.module';
 import { BannersModule } from './banners/banners.module';
+import { LegalController } from './legal/legal.controller';
 
 import { APP_GUARD } from '@nestjs/core';
 import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
@@ -189,6 +190,7 @@ import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
     WebSocketsModule,
     BannersModule,
   ],
+  controllers: [LegalController],
   providers: [
     {
       provide: APP_GUARD,

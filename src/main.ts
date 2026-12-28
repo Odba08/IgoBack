@@ -1,5 +1,5 @@
 import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { RequestMethod, ValidationPipe } from '@nestjs/common';
 import { AppModule } from './app.module';
 import helmet from 'helmet';
 
@@ -20,7 +20,16 @@ async function bootstrap() {
     allowedHeaders: '*',
   });
 
-  app.setGlobalPrefix('api');
+  app.setGlobalPrefix('api', {
+    exclude: [
+      { path: 'privacidad', method: RequestMethod.GET },
+      { path: 'privacy', method: RequestMethod.GET },
+      { path: 'eliminar-cuenta', method: RequestMethod.GET },
+      { path: 'delete-account', method: RequestMethod.GET },
+      { path: 'terminos', method: RequestMethod.GET },
+      { path: 'soporte', method: RequestMethod.GET },
+    ],
+  });
 
   app.useGlobalPipes(
     new ValidationPipe({
